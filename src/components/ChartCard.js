@@ -4,6 +4,7 @@ import { createChart, LineSeries } from 'lightweight-charts';
 const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 100, onFetchFrames }) => {
   const chartContainerRef = useRef(null);
   const chartRef = useRef(null);
+  const tooltipRef = useRef(null); // Ref for our HTML tooltip overlay
   
   const seriesRefs = useRef({ sma20: null, sma50: null, sma200: null });
   const [framesInput, setFramesInput] = useState(currentFrames);
@@ -33,11 +34,10 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
       width: chartContainerRef.current.clientWidth,
       height: 400,
       layout: {
-        background: { type: 'solid', color: '#000000' }, // Pure Black
+        background: { type: 'solid', color: '#000000' },
         textColor: '#7c8a9e', 
       },
       grid: {
-        // Extra faint grid lines
         vertLines: { color: '#383636' }, 
         horzLines: { color: '#383636' },
       },
@@ -47,33 +47,28 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
         horzLine: { color: '#383636', labelBackgroundColor: '#111111' }
       },
       rightPriceScale: {
-        borderColor: '#111111', // Faint border
-        autoScale: true, 
+        borderColor: '#111111',
+        // autoScale: true, 
         scaleMargins: { top: 0.05, bottom: 0.05 },
+        mode: 0, // Normal mode
       },
       timeScale: {
-        borderColor: '#111111', // Faint border
+        borderColor: '#111111',
         timeVisible: true,
         secondsVisible: false,
         fixLeftEdge: true, 
         fixRightEdge: true,
       },
       handleScale: {
-        axisPressedMouseMove: { price: false, time: true },
+        axisPressedMouseMove: { time: true },
       },
       handleScroll: { vertTouchDrag: false }
     });
+    
 
-    const fixedScaleProvider = () => ({
-      priceRange: { minValue: 0, maxValue: 100 },
-      margins: { above: 0, below: 0 }
-    });
-
-    // Data lines made slightly fainter/thinner (lineWidth: 1.5)
     const sma20Series = chart.addSeries(LineSeries, {
       color: '#84AB86', 
       lineWidth: 1.5,
-      autoscaleInfoProvider: fixedScaleProvider,
       priceLineVisible: false,
       lastValueVisible: false,
       visible: visibility.sma20,
@@ -83,7 +78,6 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
     const sma50Series = chart.addSeries(LineSeries, {
       color: '#C3728E', 
       lineWidth: 1.5,
-      autoscaleInfoProvider: fixedScaleProvider,
       priceLineVisible: false,
       lastValueVisible: false,
       visible: visibility.sma50,
@@ -93,7 +87,6 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
     const sma200Series = chart.addSeries(LineSeries, {
       color: '#66B2BB', 
       lineWidth: 1.5,
-      autoscaleInfoProvider: fixedScaleProvider,
       priceLineVisible: false,
       lastValueVisible: false,
       visible: visibility.sma200,
@@ -133,6 +126,73 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
       chart.timeScale().fitContent();
     }
 
+    // 🔥 NEW: Crosshair Move Event Handling for Custom Tooltip
+    chart.subscribeCrosshairMove((param) => {
+      const tooltip = tooltipRef.current;
+      if (!tooltip) return;
+
+      // Hide tooltip if pointer leaves canvas bounds or has no valid crosshair placement
+      if (
+        param.point === undefined ||
+        !param.time ||
+        param.point.x < 0 ||
+        param.point.x > chartContainerRef.current.clientWidth ||
+        param.point.y < 0 ||
+        param.point.y > 400
+      ) {
+        tooltip.style.display = 'none';
+        return;
+      }
+
+      // Convert Unix timestamp back to a readable date
+      const dateStr = new Date(param.time * 1000).toLocaleDateString(undefined, {
+        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+
+      // Extract values for each visible active line series at the hovered timeline segment
+      const v20 = param.seriesData.get(sma20Series);
+      const v50 = param.seriesData.get(sma50Series);
+      const v200 = param.seriesData.get(sma200Series);
+
+      let tooltipHtml = `<div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px; font-weight: bold;">${dateStr}</div>`;
+
+      // Construct metrics visibility rows inside the tracker panel dynamically
+      if (visibility.sma20 && v20) {
+        tooltipHtml += `<div style="color: #84AB86; font-size: 12px; font-weight: 600;">% &gt; SMA 20: <span style="color: #fff">${v20.value.toFixed(2)}%</span></div>`;
+      }
+      if (visibility.sma50 && v50) {
+        tooltipHtml += `<div style="color: #C3728E; font-size: 12px; font-weight: 600;">% &gt; SMA 50: <span style="color: #fff">${v50.value.toFixed(2)}%</span></div>`;
+      }
+      if (visibility.sma200 && v200) {
+        tooltipHtml += `<div style="color: #66B2BB; font-size: 12px; font-weight: 600;">% &gt; SMA 200: <span style="color: #fff">${v200.value.toFixed(2)}%</span></div>`;
+      }
+
+      tooltip.innerHTML = tooltipHtml;
+      tooltip.style.display = 'block';
+
+      // Position the dynamic overlay near the cursor tracking coordinates safely
+      const coordinateX = param.point.x;
+      const coordinateY = param.point.y;
+      
+      const tooltipWidth = 150;
+      const tooltipHeight = 80;
+      const leftSpacing = 15;
+
+      // Adjust coordinate mapping to prevent tooltips clipping off the right side
+      let left = coordinateX + leftSpacing;
+      if (left > chartContainerRef.current.clientWidth - tooltipWidth) {
+        left = coordinateX - tooltipWidth - leftSpacing;
+      }
+
+      let top = coordinateY + leftSpacing;
+      if (top > 400 - tooltipHeight) {
+        top = coordinateY - tooltipHeight - leftSpacing;
+      }
+
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    });
+
     chartRef.current = chart;
 
     const handleResize = () => {
@@ -150,11 +210,28 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
         chartRef.current = null;
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, timeframe]); 
+  }, [data, timeframe, visibility]); // Rebind listener if visibility changes to hide text layers properly
 
   const toggleVisibility = (seriesName) => {
     setVisibility(prev => ({ ...prev, [seriesName]: !prev[seriesName] }));
+  };
+
+  const resetChartView = () => {
+    if (!chartRef.current) return;
+
+    const chart = chartRef.current;
+
+    // 1. Reset Horizontal Zoom & Scroll (Fits all data perfectly back onto the screen)
+    chart.timeScale().fitContent();
+
+    // 2. Reset Vertical Zoom & Pan (Restores the default automatic price scale height)
+    chart.priceScale('right').applyOptions({
+      autoScale: true,
+      priceRange: {
+      minValue: 0,
+      maxValue: 100,
+    },
+    });
   };
 
   return (
@@ -166,18 +243,13 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
       overflow: 'hidden',
       padding: '15px'
     }}>
+      {/* Header Block Elements */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-        
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-          
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h3 style={{ 
-              margin: 0, 
-              color: '#e2e8f0', 
-              fontSize: '13px', 
-              fontWeight: '700', 
-              letterSpacing: '0.06em', 
-              textTransform: 'uppercase' 
+              margin: 0, color: '#e2e8f0', fontSize: '13px', fontWeight: '700', 
+              letterSpacing: '0.06em', textTransform: 'uppercase' 
             }}>
               Market Breadth - {timeframe}
             </h3>
@@ -189,7 +261,6 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
                 ⏱️ {Number(loadingTime).toFixed(2)}s
               </span>
             )}
-            {/* NEW: Last Loaded Timestamp Badge */}
             {lastLoaded && (
               <span style={{ 
                 fontSize: '0.7rem', color: '#94a3b8', background: 'rgba(148,163,184,0.1)', 
@@ -249,9 +320,33 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
         </div>
       </div>
       
-      <div style={{ position: 'relative', width: '100%', height: '400px', backgroundColor: '#000000', borderRadius: '8px', overflow: 'hidden', border: '1px solid #111111' }}>
+      {/* Chart Canvas Wrap */}
+      <div 
+        style={{ position: 'relative', width: '100%', height: '400px', backgroundColor: '#000000', borderRadius: '8px', overflow: 'hidden', border: '1px solid #111111' }}
+        onDoubleClick={resetChartView} // 🔥 Double-clicking anywhere on the chart canvas resets it!
+      >
         <div ref={chartContainerRef} className="chart-container" style={{ width: '100%', height: '100%' }} />
         
+        {/* 🔥 NEW: Floating HTML Tooltip element */}
+        <div 
+          ref={tooltipRef}
+          style={{
+            width: '160px',
+            position: 'absolute',
+            display: 'none',
+            padding: '8px',
+            boxSizing: 'border-box',
+            border: '1px solid #222',
+            borderRadius: '6px',
+            fontFamily: 'sans-serif',
+            backgroundColor: 'rgba(10, 10, 10, 0.85)',
+            boxShadow: '0px 4px 12px rgba(0,0,0,0.5)',
+            textAlign: 'left',
+            zIndex: 1000,
+            pointerEvents: 'none', // Critical so tooltip won't block canvas mouse drags
+          }}
+        />
+
         {(!Array.isArray(data) || data.length === 0) && (
           <div style={{ 
             position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 

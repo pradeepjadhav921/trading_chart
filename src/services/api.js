@@ -1,8 +1,8 @@
 import axios from 'axios';
 
 // Base URLs matching your FastAPI configuration
-const API_BASE_URL = 'http://127.0.0.1:8000/api';
-// const API_BASE_URL = 'https://pytest.nextorbitals.in/api';
+// const API_BASE_URL = 'http://127.0.0.1:8000/api';
+const API_BASE_URL = 'api2.nextorbitals.in/api/tradingAPI/market_breadth.php?';
 const WS_BASE_URL = 'ws://localhost:8000/ws/live';
 
 const api = axios.create({
@@ -101,24 +101,26 @@ export const connectLiveWebSocket = (onMessageCallback) => {
  * Matches GET /api/breadth/<timeframe>/<chart_points>/<target_index>/
  */
 export const fetchMarketBreadth = async (timeframe, chartPoints = 100, indexName = 'NIFTY NEXT 50') => {
-  try {
-    // Safely encode the index name (turns "NIFTY 50" into "NIFTY%2050")
-    const encodedIndex = encodeURIComponent(indexName);
-    const url = `/breadth_yfinance2/${timeframe}/${chartPoints}/${encodedIndex}/`;
-    // console.log(`Fetching market breadth data from: ${url}`);
+  const encodedIndex = encodeURIComponent(indexName);
+  const url = `https://api2.nextorbitals.in/api/tradingAPI/market_breadth.php?timeframe=${timeframe}&index_name=${encodedIndex}&chart_points=${chartPoints}`;
 
-    // Make the GET request using the axios instance
-    const response = await api.get(url);
-    
-    if (response.data.status) {
-      // console.log(`Loaded ${timeframe} data:`, response.data.data)
-      return response.data;
-    }
-    throw new Error(response.data.error || 'Failed to fetch data');
-  } catch (error) {
-    console.error("Error fetching market breadth data:", error);
-    throw error;
-  }
+  const res = await fetch(url);
+  const text = await res.text();
+
+  let json;
+  try { json = JSON.parse(text); }
+  catch { throw new Error(`Non-JSON response (${res.status}): ${text.slice(0, 200)}`); }
+
+  if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+
+  // adjust these fields to match the REAL API shape you see in `json`
+  const ok = json?.status ?? json?.data?.status;
+  const payload = json?.data?.data ?? json?.data ?? json;
+
+  if (!ok) throw new Error(json?.error || json?.data?.error || 'API returned status=false');
+
+  return payload;
+  
 };
 
 

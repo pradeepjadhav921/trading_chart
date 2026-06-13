@@ -23,37 +23,38 @@ const Dashboard = () => {
   const [isSessionModalOpen, setIsSessionModalOpen] = useState(false); 
 
   const [breadthData, setBreadthData] = useState({
-    '5m': null, '15m': null, '60m': null, 'day': null, 'week': null, 'month': null
-  });
+    '5m': null, '15m': null, '60m': null, 'day': null
+  }); //, 'week': null, 'month': null
 
   const [loading, setLoading] = useState({ 
-    '5m': true, '15m': true, '60m': true, 'day': true, 'week': true, 'month': true 
-  });
+    '5m': true, '15m': true, '60m': true, 'day': true
+  }); //, 'week': true, 'month': true 
   
   const [framesConfig, setFramesConfig] = useState({ 
-    '5m': 100, '15m': 100, '60m': 100, 'day': 100, 'week': 100, 'month': 100 
-  });
+    '5m': 100, '15m': 100, '60m': 100, 'day': 100
+  }); // , 'week': 100, 'month': 100 
 
   const [loadingTime, setLoadingTime] = useState({
-    '5m': "0", '15m': "0", '60m': "0", 'day': "0", 'week': "0", 'month': "0"
-  });
+    '5m': "0", '15m': "0", '60m': "0", 'day': "0"
+  });  //, 'week': "0", 'month': "0"
 
   const [lastLoaded, setLastLoaded] = useState({
-    '5m': null, '15m': null, '60m': null, 'day': null, 'week': null, 'month': null
-  });
+    '5m': null, '15m': null, '60m': null, 'day': null
+  }); /// , 'week': null, 'month': null
   
   const [liveMarketData, setLiveMarketData] = useState({});
 
+
+    //   { id: 'week', label: 'Weekly', table: 'week' },
+    // { id: 'month', label: 'Monthly', table: 'month' }
   const timeframes = [
     { id: '5m', label: '5 Minutes', table: 'five_minute' },
     { id: '15m', label: '15 Minutes', table: 'fifteen_minute' },
     { id: '60m', label: '60 Minutes', table: 'one_hour' },
     { id: 'day', label: 'Daily', table: 'day' },
-    { id: 'week', label: 'Weekly', table: 'week' },
-    { id: 'month', label: 'Monthly', table: 'month' }
-  ];
+  ]; 
 
-  const fetchSingleChart = async (tfId, numFrames, forceRefresh = false) => {
+const fetchSingleChart = async (tfId, numFrames, forceRefresh = false) => {
     setLoading(prev => ({ ...prev, [tfId]: true }));
     try {
       const targetIndex = selectedIndex === 'NIFTY NEXT 50' ? 'NIFTY NEXT 50' : selectedIndex;
@@ -75,7 +76,6 @@ const Dashboard = () => {
               const todayDate = new Date().toDateString();
               if (cachedDate === todayDate) isValidCache = true;
             } else {
-              // FIX: Match the cache expiration exactly to the timeframe!
               let maxAgeMs = 15000; // fallback
               if (tfId === '5m') maxAgeMs = 5 * 60 * 1000;
               if (tfId === '15m') maxAgeMs = 15 * 60 * 1000;
@@ -105,22 +105,26 @@ const Dashboard = () => {
         }
       }
 
-      // --- 2. FETCH FROM API (If cache expired or forced) ---
+      // --- 2. FETCH FROM API ---
       const data = await fetchMarketBreadth(tfId, numFrames, targetIndex);
       console.log(`Loaded ${tfId} data from API:`, data);
       
-      // --- 3. SAVE TO CACHE (Save everything with a fresh timestamp) ---
+      // FIX: Smartly extract the array regardless of whether 'data' is an Array or an Object!
+      const actualDataArray = Array.isArray(data) ? data : (data.data || []);
+      const actualTotalTime = data.total_time || "0";
+
+      // --- 3. SAVE TO CACHE ---
       const payloadToCache = {
         timestamp: Date.now(), 
-        data: data.data,
-        total_time: data.total_time
+        data: actualDataArray,
+        total_time: actualTotalTime
       };
       localStorage.setItem(cacheKey, JSON.stringify(payloadToCache));
 
-      // 4. Update UI
-      setBreadthData(prev => ({ ...prev, [tfId]: data.data || [] }));
+      // --- 4. UPDATE UI ---
+      setBreadthData(prev => ({ ...prev, [tfId]: actualDataArray }));
       setFramesConfig(prev => ({ ...prev, [tfId]: numFrames })); 
-      setLoadingTime(prev => ({ ...prev, [tfId]: data.total_time }));
+      setLoadingTime(prev => ({ ...prev, [tfId]: actualTotalTime }));
       
       const timestampStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       setLastLoaded(prev => ({ ...prev, [tfId]: timestampStr }));
