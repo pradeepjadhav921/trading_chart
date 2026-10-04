@@ -100,27 +100,54 @@ export const connectLiveWebSocket = (onMessageCallback) => {
  * 4. Fetch Market Breadth Data (SMA Percentages)
  * Matches GET /api/breadth/<timeframe>/<chart_points>/<target_index>/
  */
-export const fetchMarketBreadth = async (timeframe, chartPoints = 100, indexName = 'NIFTY NEXT 50') => {
-  const encodedIndex = encodeURIComponent(indexName);
-  const url = `https://api2.nextorbitals.in/api/tradingAPI/market_breadth.php?timeframe=${timeframe}&index_name=${encodedIndex}&chart_points=${chartPoints}`;
+// export const fetchMarketBreadth = async (timeframe, chartPoints = 100, indexName = 'NIFTY NEXT 50') => {
+//   const encodedIndex = encodeURIComponent(indexName);
+//   const url = `https://api2.nextorbitals.in/api/tradingAPI/market_breadth.php?timeframe=${timeframe}&index_name=${encodedIndex}&chart_points=${chartPoints}`;
 
+//   const res = await fetch(url);
+//   const text = await res.text();
+
+//   let json;
+//   try { json = JSON.parse(text); }
+//   catch { throw new Error(`Non-JSON response (${res.status}): ${text.slice(0, 200)}`); }
+
+//   if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+
+//   // adjust these fields to match the REAL API shape you see in `json`
+//   const ok = json?.status ?? json?.data?.status;
+//   const payload = json?.data?.data ?? json?.data ?? json;
+
+//   if (!ok) throw new Error(json?.error || json?.data?.error || 'API returned status=false');
+
+//   return payload;
+  
+// };
+export const fetchMarketBreadth = async (timeframe, chartPoints = 100, indexName = 'NIFTY NEXT 50') => {
+  
+  const encodedIndex = encodeURIComponent(indexName);
+  let url;
+  if(['week','month'].includes(timeframe)){
+    url = `https://api2.nextorbitals.in/api/tradingAPI/get_week_month_breath.php?timeframe=${timeframe}&index_name=${encodedIndex}&chart_points=${chartPoints}`;
+
+  }else{
+
+    url = `https://api2.nextorbitals.in/api/tradingAPI/market_breadth.php?timeframe=${timeframe}&index_name=${encodedIndex}&chart_points=${chartPoints}`;
+
+  }
   const res = await fetch(url);
   const text = await res.text();
 
   let json;
-  try { json = JSON.parse(text); }
-  catch { throw new Error(`Non-JSON response (${res.status}): ${text.slice(0, 200)}`); }
 
-  if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
+  try { 
+    json = JSON.parse(text); 
+  } catch { 
+    throw new Error(`Non-JSON response (${res.status}): ${text.slice(0, 200)}`); 
+  }
 
-  // adjust these fields to match the REAL API shape you see in `json`
-  const ok = json?.status ?? json?.data?.status;
-  const payload = json?.data?.data ?? json?.data ?? json;
+  if (!res.ok || !json.status) throw new Error(json?.error || `HTTP Error ${res.status}`);
 
-  if (!ok) throw new Error(json?.error || json?.data?.error || 'API returned status=false');
-
-  return payload;
-  
+  return json; // Return the entire root JSON containing both 'data' and 'nsedata'
 };
 
 

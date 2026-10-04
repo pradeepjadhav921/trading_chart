@@ -145,9 +145,21 @@ const ChartCard = ({ loadingTime, lastLoaded, data, timeframe, currentFrames = 1
       }
 
       // Convert Unix timestamp back to a readable date
-      const dateStr = new Date(param.time * 1000).toLocaleDateString(undefined, {
-        year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      // Convert Unix timestamp back to a readable date in IST
+      // 1. Reverse the timezone hack we applied when inserting the data
+      const trueUnixSeconds = param.time + (new Date().getTimezoneOffset() * 60);
+
+      // 2. Now format the TRUE timestamp into perfect IST
+      const dateStr = new Date(trueUnixSeconds * 1000).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', 
+        month: 'short', 
+        day: 'numeric', 
+        hour: '2-digit', 
+        minute: '2-digit',
+        // hour12: false
       });
+
 
       // Extract values for each visible active line series at the hovered timeline segment
       const v20 = param.seriesData.get(sma20Series);
